@@ -5,7 +5,7 @@
     { "src": "index.html", "use": "@vercel/static" }
   ],
   "routes": [
-    { "src": "/api/notion", "dest": "/api/notion.js" },
-    { "src": "/", "dest": "/index.html" }
+    { "src": "/api/(.*)", "dest": "/api/notion.js" },
+    { "src": "/(.*)", "dest": "/index.html" }
   ]
 }
