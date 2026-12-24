@@ -37,12 +37,55 @@ footer{margin-top:20px;color:#566b6b;font-size:12px}
 .day{background:rgba(240,245,244,.20)}
 .day.record{background:rgba(184,231,237,.42)}
 @media(max-width:680px){.quote-cloud span{font-size:clamp(18px,5vw,30px);opacity:.23}}
-#load-status{margin:0 0 12px;color:#436366}.quote-cloud span{overflow-wrap:anywhere}</style>
+[hidden]{display:none!important}
+main{padding-top:0}
+.toolbar{position:sticky;top:0;z-index:2;padding:15px 0 10px;margin-bottom:18px;background:#fafcfb;border-bottom:1px solid #dce7e5}
+header{margin:0 0 10px}
+.controls,.tabs{display:flex;align-items:center;gap:5px}
+.controls{justify-content:space-between}
+.controls button{font:inherit;color:#285761;border:0;border-radius:6px;background:transparent;padding:5px 10px;cursor:pointer}
+.controls button[aria-pressed="true"]{background:#d5edf0;color:#18464d;font-weight:650}
+.toolbar nav{margin:7px 0 0;padding:0;border:0}
+.year section{scroll-margin-top:var(--toolbar-offset,155px)}
+.quote-cloud{overflow:hidden;inset:12px max(16px,calc((100vw - 1384px)/2));mask-image:linear-gradient(to right,transparent,#000 8%,#000 92%,transparent)}
+.quote-cloud span{max-width:min(34vw,420px);text-align:center;overflow-wrap:anywhere}
+#quote-list{max-width:680px;margin:8px auto;display:grid;gap:10px}
+#quote-list blockquote{margin:0;padding:16px 18px;border-left:2px solid #9bcdd4;background:#eaf5f5;color:#23474f;overflow-wrap:anywhere}
+@media(max-width:680px){.toolbar{padding-top:10px}.quote-cloud span{max-width:46vw}}
+html,body{height:100%;overflow:hidden;scroll-behavior:auto}
+main{height:100dvh;display:flex;flex-direction:column;padding-bottom:0}
+.toolbar{position:relative;flex:none;margin-bottom:0}
+.workspace{flex:1;min-height:0;overflow:auto;padding:14px 0 28px;scroll-behavior:auto}
+.toolbar nav button{font:inherit;color:#436366;background:transparent;border:0;border-radius:4px;padding:3px 7px;cursor:pointer}
+.toolbar nav button[aria-pressed="true"]{background:#d5edf0;color:#18464d;font-weight:650}
+.year.single-month{grid-template-columns:minmax(0,640px);justify-content:center}
+.year.single-month .day{min-height:76px}
+@media(max-width:680px){.year.single-month .day{min-height:60px}}
+.toolbar header{justify-content:flex-start;align-items:center;gap:12px;margin:0}
+.toolbar h1{white-space:nowrap;margin-right:auto}
+.toolbar .controls{gap:10px;white-space:nowrap}
+@media(max-width:680px){
+  .toolbar header{gap:5px}
+  .toolbar h1{font-size:clamp(14px,4.3vw,23px);letter-spacing:0}
+  .toolbar .controls,.toolbar .tabs{gap:2px}
+  .toolbar .controls button,.toolbar select{font-size:11px;padding:4px}
+}
+</style>
 <div class="quote-cloud" id="quotes" aria-hidden="true"></div>
 <main>
-<header><h1>写作日历</h1><select id="year" aria-label="年份"></select></header>
-<nav id="months" aria-label="按月跳转"></nav>
-<p id="load-status" role="status" hidden></p><div class="year" id="calendar"></div><footer><span class="key"></span>有写作记录 <span id="schedule-note"></span></footer>
+<div class="toolbar">
+  <header><h1>写作日历</h1>
+  <div class="controls">
+    <div class="tabs" role="group" aria-label="切换视图">
+      <button id="show-calendar" aria-pressed="true" aria-controls="calendar-panel">日历</button>
+      <button id="show-quotes" aria-pressed="false" aria-controls="quote-panel">语录</button>
+    </div>
+    <button id="toggle-months" aria-expanded="true" aria-controls="months">收起月份</button>
+  </div>
+  <select id="year" aria-label="年份"></select></header>
+  <nav id="months" aria-label="按月跳转"></nav>
+</div>
+<div class="workspace"><div id="calendar-panel"><p id="load-status" role="status" hidden></p><div class="year" id="calendar"></div><footer><span class="key"></span>有写作记录 <span id="schedule-note"></span></footer></div><section id="quote-panel" aria-label="置顶语录" hidden><div id="quote-list"></div></section></div>
 </main>
 <script>
 const yr=document.querySelector('#year'), calendar=document.querySelector('#calendar'), nav=document.querySelector('#months');
@@ -78,13 +121,32 @@ function holiday(date){
 }
 const node=(tag,cls,content)=>{const item=document.createElement(tag);item.className=cls;if(content!==undefined)item.textContent=content;return item};
 for(let y=current-5;y<=current+5;y++)yr.add(new Option(y+' 年',y,false,y===current));
-for(let m=1;m<=12;m++){const a=node('a','',m+' 月');a.href='#month-'+m;nav.append(a)}
+const monthFromUrl=/^#month-(1[0-2]|[1-9])$/.exec(location.hash);
+let chosenMonth=monthFromUrl?Number(monthFromUrl[1]):0;
+const monthButtons=[];
+function selectMonth(month){
+  chosenMonth=month;
+  monthButtons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===month)));
+  render(records);
+  document.querySelector('.workspace').scrollTop=0;
+}
+for(let m=0;m<=12;m++){
+  const button=node('button','',m?m+' 月':'全年');
+  button.type='button';
+  button.setAttribute('aria-pressed',String(m===chosenMonth));
+  button.addEventListener('click',()=>selectMonth(m));
+  monthButtons.push(button);
+  nav.append(button);
+}
+let records={};
 function render(records){
   calendar.replaceChildren();
   const year=Number(yr.value);
   const schedule=officialSchedules[year];
   document.querySelector('#schedule-note').textContent=schedule?' · 休／班为官方放假和补班安排':' · 该年暂未录入放假和补班安排';
+  calendar.classList.toggle("single-month",Boolean(chosenMonth));
   for(let m=0;m<12;m++){
+    if(chosenMonth&&m+1!==chosenMonth)continue;
     const section=node('section',''), grid=node('div','grid');
     section.id='month-'+(m+1);section.append(node('h2','',(m+1)+' 月'),grid);
     for(const day of '一二三四五六日') grid.append(node('div','weekday','周'+day));
@@ -97,7 +159,7 @@ function render(records){
       const wordsLabel=Number.isFinite(words)?format.format(words)+' 字':'';
       const duration=formatDuration(record?.duration);
       const recorded=Boolean(wordsLabel||duration);
-            const cell=node('div','day'+(recorded?' record':'')+(date.toDateString()===now.toDateString()?' today':''));
+      const cell=node('div','day'+(recorded?' record':'')+(date.toDateString()===now.toDateString()?' today':''));
       cell.title=[year+' 年 '+(m+1)+' 月 '+d+' 日',festival,status,wordsLabel,duration].filter(Boolean).join(' · ');
       const dateRow=node('div','date-row');
       dateRow.append(node('span','date',d));
@@ -114,6 +176,35 @@ function render(records){
     calendar.append(section);
   }
 }
+
+const calendarTab=document.querySelector('#show-calendar');
+const quoteTab=document.querySelector('#show-quotes');
+const calendarPanel=document.querySelector('#calendar-panel');
+const quotePanel=document.querySelector('#quote-panel');
+const monthToggle=document.querySelector('#toggle-months');
+const cloud=document.querySelector('.quote-cloud');
+const quoteList=document.querySelector('#quote-list');
+let monthsExpanded=true;
+function selectView(showCalendar){
+  calendarTab.setAttribute('aria-pressed',String(showCalendar));
+  quoteTab.setAttribute('aria-pressed',String(!showCalendar));
+  calendarPanel.hidden=!showCalendar;
+  quotePanel.hidden=showCalendar;
+  cloud.hidden=!showCalendar;
+  yr.hidden=!showCalendar;
+  monthToggle.hidden=!showCalendar;
+  nav.hidden=!showCalendar||!monthsExpanded;
+  document.querySelector('.workspace').scrollTop=0;
+}
+calendarTab.addEventListener('click',()=>selectView(true));
+quoteTab.addEventListener('click',()=>selectView(false));
+monthToggle.addEventListener('click',()=>{
+  monthsExpanded=!monthsExpanded;
+  nav.hidden=!monthsExpanded;
+  monthToggle.textContent=monthsExpanded?'收起月份':'展开月份';
+  monthToggle.setAttribute('aria-expanded',String(monthsExpanded));
+});
+
 function formatDuration(value){
   const match=/^(\d+)\s+(\d{1,2})$/.exec(value??'');
   if(!match || Number(match[2])>=60) return value??'';
@@ -128,6 +219,7 @@ function renderQuotes(quotes){
     [56,61,-6,'clamp(24px,4vw,57px)'], [27,82,6,'clamp(20px,3vw,41px)'],
     [82,89,-11,'clamp(20px,3vw,39px)'],
   ];
+  quoteList.replaceChildren(...quotes.map(quote=>node("blockquote","",quote)));
   cloud.replaceChildren(...quotes.slice(0,positions.length).map((quote,i)=>{
     const [x,y,angle,size]=positions[i];
     const item=node('span','',quote);
@@ -145,7 +237,8 @@ async function loadYear(){
   activeRequest?.abort();
   const controller=new AbortController();
   activeRequest=controller;
-  render({});
+  records={};
+  render(records);
   loadStatus.hidden=false;
   loadStatus.textContent='正在读取写作记录…';
   try{
@@ -153,7 +246,8 @@ async function loadYear(){
     const data=await response.json().catch(()=>{throw new Error('接口未返回 JSON（HTTP '+response.status+'），请检查 /api/notion。');});
     if(!response.ok)throw new Error(data.error||'读取写作记录失败。');
     if(controller.signal.aborted)return;
-    render(data.records);
+    records=data.records;
+    render(records);
     renderQuotes(data.quotes);
     loadStatus.hidden=true;
   }catch(error){
@@ -164,4 +258,3 @@ yr.addEventListener('change',loadYear);
 loadYear();
 </script>
 </html>
-
