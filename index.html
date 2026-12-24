@@ -150,7 +150,7 @@ async function loadYear(){
   loadStatus.textContent='正在读取写作记录…';
   try{
     const response=await fetch('/api/notion?year='+encodeURIComponent(yr.value),{signal:controller.signal});
-    const data=await response.json().catch(()=>{throw new Error('接口未返回 JSON，请检查部署后的 /api/notion。');});
+    const data=await response.json().catch(()=>{throw new Error('接口未返回 JSON（HTTP '+response.status+'），请检查 /api/notion。');});
     if(!response.ok)throw new Error(data.error||'读取写作记录失败。');
     if(controller.signal.aborted)return;
     render(data.records);
@@ -164,3 +164,4 @@ yr.addEventListener('change',loadYear);
 loadYear();
 </script>
 </html>
+
