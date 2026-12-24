@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>写作日历</title>
+<style>
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:#fafcfb;color:#23363a;font:14px/1.4 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{position:relative;z-index:1;max-width:1440px;margin:auto;padding:32px 28px 48px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+h1{margin:0;font-size:26px;letter-spacing:.04em}
+select{font:inherit;color:inherit;padding:5px 7px;border:1px solid #d9e5e3;border-radius:5px;background:#fff}
+nav{display:flex;gap:4px 9px;flex-wrap:wrap;margin:0 0 25px;padding:0 0 10px;border-bottom:1px solid #dce7e5}
+nav a{color:#436366;text-decoration:none;border-radius:4px;padding:3px 6px}
+nav a:hover,nav a:focus-visible{background:#dff1ef}
+.year{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 24px}
+section{min-width:0;scroll-margin-top:12px}
+h2{font-size:16px;margin:0 0 7px}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.weekday{text-align:center;color:#566b6b;font-size:11px;padding-bottom:3px}
+.day{min-width:0;min-height:53px;border-radius:4px;padding:3px 2px;background:#f0f5f4;display:flex;flex-direction:column;align-items:center;line-height:1.15}
+.day.record{background:#cdeef2;color:#164d56}
+.day.today{outline:1.5px solid #39808a;outline-offset:-1.5px}
+.date{font-size:12px}
+.holiday{color:#8d4848;font-size:9px}
+.words,.duration{font-size:10px;max-width:100%;overflow-wrap:anywhere;text-align:center}.date-row{display:flex;align-items:center;justify-content:center;gap:3px;max-width:100%}.status{font-size:9px;line-height:1;padding:2px;border-radius:3px;background:#f5e6e2;color:#803c35}.status.work{background:#e4e9e8;color:#3e5457}
+.words{margin-top:auto;font-weight:650}
+.duration{color:#3a6269}
+footer{margin-top:20px;color:#566b6b;font-size:12px}
+.key{display:inline-block;width:9px;height:9px;background:#cdeef2;border-radius:2px;margin-right:4px}
+@media(max-width:1040px){.year{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){main{padding:22px 14px 30px}.year{grid-template-columns:1fr;gap:22px}h1{font-size:23px}nav{gap:4px;margin-bottom:18px}}
+.quote-cloud{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0;color:#287384}
+.quote-cloud span{position:absolute;left:var(--x);top:var(--y);max-width:74vw;transform:translate(-50%,-50%) rotate(var(--angle));font-size:var(--size);font-weight:650;line-height:1.2;opacity:.27;text-wrap:balance}
+.weekday,h2{background:rgba(250,252,251,.24)}
+.day{background:rgba(240,245,244,.20)}
+.day.record{background:rgba(184,231,237,.42)}
+@media(max-width:680px){.quote-cloud span{font-size:clamp(18px,5vw,30px);opacity:.23}}
+#load-status{margin:0 0 12px;color:#436366}.quote-cloud span{overflow-wrap:anywhere}</style>
+<div class="quote-cloud" id="quotes" aria-hidden="true"></div>
+<main>
+<header><h1>写作日历</h1><select id="year" aria-label="年份"></select></header>
+<nav id="months" aria-label="按月跳转"></nav>
+<p id="load-status" role="status" hidden></p><div class="year" id="calendar"></div><footer><span class="key"></span>有写作记录 <span id="schedule-note"></span></footer>
+</main>
+<script>
+const yr=document.querySelector('#year'), calendar=document.querySelector('#calendar'), nav=document.querySelector('#months');
+const now=new Date(), current=now.getFullYear();
+const solar={'1-1':'元旦','5-1':'劳动节','10-1':'国庆节'};
+const lunar={'1-1':'春节','1-15':'元宵','5-5':'端午','8-15':'中秋','9-9':'重阳'};
+const lunarDate=new Intl.DateTimeFormat('en-u-ca-chinese',{month:'numeric',day:'numeric'});
+const format=new Intl.NumberFormat('zh-CN');
+const officialSchedules={
+  2026:{
+    breaks:[[1,1,3],[2,15,23],[4,4,6],[5,1,5],[6,19,21],[9,25,27],[10,1,7]],
+    work:['1-4','2-14','2-28','5-9','9-20','10-10'],
+  },
+  2027:{
+    breaks:[[1,1,3],[2,5,13],[4,3,5],[5,1,5],[6,9,9],[9,15,15],[10,1,7]],
+    work:['1-31','2-14','5-8','9-26','10-9'],
+  },
+};
+function dayStatus(schedule, month, day){
+  if(!schedule) return '';
+  if(schedule.work.includes(month+'-'+day)) return '补班';
+  return schedule.breaks.some(([m,start,end])=>m===month&&day>=start&&day<=end)?'放假':'';
+}
+function holiday(date){
+  const month=date.getMonth()+1, day=date.getDate();
+  if(solar[month+'-'+day]) return solar[month+'-'+day];
+  const year=date.getFullYear(), leap=year%4===0&&(year%100!==0||year%400===0);
+  const qingming=Math.floor((year%100)*.2422+4.81)-Math.floor((year%100)/4);
+  if(year>=2021&&year<=2099&&month===4&&day===qingming) return '清明';
+  const parts=lunarDate.formatToParts(date);
+  const get=type=>parts.find(p=>p.type===type)?.value;
+  return lunar[get('month')+'-'+get('day')]||'';
+}
+const node=(tag,cls,content)=>{const item=document.createElement(tag);item.className=cls;if(content!==undefined)item.textContent=content;return item};
+for(let y=current-5;y<=current+5;y++)yr.add(new Option(y+' 年',y,false,y===current));
+for(let m=1;m<=12;m++){const a=node('a','',m+' 月');a.href='#month-'+m;nav.append(a)}
+function render(records){
+  calendar.replaceChildren();
+  const year=Number(yr.value);
+  const schedule=officialSchedules[year];
+  document.querySelector('#schedule-note').textContent=schedule?' · 休／班为官方放假和补班安排':' · 该年暂未录入放假和补班安排';
+  for(let m=0;m<12;m++){
+    const section=node('section',''), grid=node('div','grid');
+    section.id='month-'+(m+1);section.append(node('h2','',(m+1)+' 月'),grid);
+    for(const day of '一二三四五六日') grid.append(node('div','weekday','周'+day));
+    for(let i=0;i<(new Date(year,m,1).getDay()+6)%7;i++)grid.append(node('div',''));
+    for(let d=1;d<=new Date(year,m+1,0).getDate();d++){
+      const date=new Date(year,m,d), festival=holiday(date), status=dayStatus(schedule,m+1,d);
+      const key=[year,String(m+1).padStart(2,'0'),String(d).padStart(2,'0')].join('-');
+      const record=records[key];
+      const words=record?.words;
+      const wordsLabel=Number.isFinite(words)?format.format(words)+' 字':'';
+      const duration=formatDuration(record?.duration);
+      const recorded=Boolean(wordsLabel||duration);
+            const cell=node('div','day'+(recorded?' record':'')+(date.toDateString()===now.toDateString()?' today':''));
+      cell.title=[year+' 年 '+(m+1)+' 月 '+d+' 日',festival,status,wordsLabel,duration].filter(Boolean).join(' · ');
+      const dateRow=node('div','date-row');
+      dateRow.append(node('span','date',d));
+      if(status){
+        const badge=node('span',status==='补班'?'status work':'status',status==='补班'?'班':'休');
+        badge.setAttribute('aria-label',status);
+        dateRow.append(badge);
+      }
+      cell.append(dateRow);
+      if(festival)cell.append(node('div','holiday',festival));
+      if(wordsLabel)cell.append(node('div','words',wordsLabel)); if(duration)cell.append(node('div','duration',duration));
+      grid.append(cell);
+    }
+    calendar.append(section);
+  }
+}
+function formatDuration(value){
+  const match=/^(\d+)\s+(\d{1,2})$/.exec(value??'');
+  if(!match || Number(match[2])>=60) return value??'';
+  const hours=Number(match[1]), minutes=Number(match[2]);
+  return hours ? hours+'h'+(minutes ? minutes+'m' : '') : minutes+'m';
+}
+
+function renderQuotes(quotes){
+  const cloud=document.querySelector('#quotes');
+  const positions=[
+    [24,21,-9,'clamp(25px,4vw,60px)'], [75,36,8,'clamp(22px,3vw,49px)'],
+    [56,61,-6,'clamp(24px,4vw,57px)'], [27,82,6,'clamp(20px,3vw,41px)'],
+    [82,89,-11,'clamp(20px,3vw,39px)'],
+  ];
+  cloud.replaceChildren(...quotes.slice(0,positions.length).map((quote,i)=>{
+    const [x,y,angle,size]=positions[i];
+    const item=node('span','',quote);
+    item.style.setProperty('--x',x+'%');
+    item.style.setProperty('--y',y+'%');
+    item.style.setProperty('--angle',angle+'deg');
+    item.style.setProperty('--size',size);
+    return item;
+  }));
+}
+
+const loadStatus=document.querySelector('#load-status');
+let activeRequest;
+async function loadYear(){
+  activeRequest?.abort();
+  const controller=new AbortController();
+  activeRequest=controller;
+  render({});
+  loadStatus.hidden=false;
+  loadStatus.textContent='正在读取写作记录…';
+  try{
+    const response=await fetch('/api/notion?year='+encodeURIComponent(yr.value),{signal:controller.signal});
+    const data=await response.json().catch(()=>{throw new Error('接口未返回 JSON，请检查部署后的 /api/notion。');});
+    if(!response.ok)throw new Error(data.error||'读取写作记录失败。');
+    if(controller.signal.aborted)return;
+    render(data.records);
+    renderQuotes(data.quotes);
+    loadStatus.hidden=true;
+  }catch(error){
+    if(!controller.signal.aborted)loadStatus.textContent=error.message;
+  }
+}
+yr.addEventListener('change',loadYear);
+loadYear();
+</script>
+</html>
